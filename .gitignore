@@ -1,18 +1,32 @@
-# Virtual environment
+# Python environments
 venv/
+venv312/
 .venv/
 
-# Python cache
+# Python cache and test artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-# Environment variables
+# Local configuration and secrets
 .env
+.env.*
+!.env.example
+config.local.*
+secrets.*
 
-# macOS files
-.DS_Store
-
-# IDE settings
-.vscode/
-
+# Model weights and generated outputs
 *.pt
+*.onnx
+*.engine
+logs/
+*.log
+outputs/
+
+# macOS and IDE files
+.DS_Store
+.vscode/
+.idea/
