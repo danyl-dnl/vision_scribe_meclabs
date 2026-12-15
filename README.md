@@ -1,320 +1,118 @@
-# Vision-Scribe 👓
+# Vision-Scribe
 
-**An AI-powered assistive vision prototype for object detection and audio feedback.**
+Vision-Scribe is an experimental, laptop-based assistive vision project. Its objective is to explore how webcam object detection and spoken labels can make selected visual information more accessible. The current application uses OpenCV, YOLO11n, and `pyttsx3`.
 
-Vision-Scribe is an experimental project designed to help people who are blind or have low vision understand useful information about their surroundings.
+> **Safety:** Vision-Scribe reports object categories only. It does not estimate distance, direction, movement, path clearance, or collision risk. It is not a navigation or obstacle-avoidance device and must not replace a white cane, guide dog, or other established mobility aid.
 
-The system uses a camera to capture the environment, AI to identify objects, and text-to-speech to communicate selected information through audio.
+## Current status
 
-Our goal is to gradually develop this into a wearable smart-glasses prototype.
+The application includes camera capture, YOLO inference and confidence filtering, multi-frame object confirmation, priority-based announcement selection, cooldown and repeat suppression, a bounded expiring speech queue, background text-to-speech, and diagnostic logging. The current automated tests use fakes and do not verify a live camera, model inference on a live scene, or speech playback. Bottle announcements still need manual verification.
 
-> **Project status:** Early software prototype. Live YOLO object detection works on the development Mac. YOLO-to-speech integration is under development and still needs reliability improvements.
+OCR is pending. `text_reader.py` is retained as the planned integration point; OCR is not integrated into the camera-to-speech application. `main.py` is an empty placeholder.
 
-## Current Features
+The development environment is Python 3.12 on macOS. Windows and Linux behavior has not been validated. See [VISION_SCRIBE_PROJECT_REPORT.md](VISION_SCRIBE_PROJECT_REPORT.md) for the separately recorded, historical validation notes; they were not repeated as part of this cleanup.
 
-- Live webcam capture using OpenCV.
-- Object detection using the Ultralytics YOLO model.
-- Bounding boxes and object labels displayed on the camera feed.
-- Basic text-to-speech testing using `pyttsx3`.
-- Background speech processing using Python threads and a message queue.
-- Initial priority-based object announcement logic (provided, pending testing).
-
-## Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| Python | Main programming language |
-| OpenCV | Webcam access and image processing |
-| Ultralytics YOLO | Object detection |
-| YOLO11n | Pretrained object-detection model |
-| pyttsx3 | Text-to-speech |
-| threading | Running speech separately from camera processing |
-| queue | Passing speech messages to the speech worker |
-
-## How It Works
-
-The current prototype follows this basic flow:
-
-1. Open the laptop webcam.
-2. Capture a video frame using OpenCV.
-3. Pass the frame to YOLO.
-4. Identify objects in the frame.
-5. Display object labels and bounding boxes.
-6. Select an object for announcement.
-7. Send the announcement to a speech queue.
-8. The background speech worker processes the message.
-
-The intended result is for Vision-Scribe to identify selected objects and announce them aloud.
-
-## Project Structure
+## Architecture
 
 ```text
-see-through/
-│
-├── camera.py
-├── yolo_camera.py
-├── speech_test.py
-├── requirements.txt
-├── README.md
-├── .gitignore
-│
-└── venv/              # Local Python environment; not committed
+Camera → yolo_camera.py → object_detection.py → announcements.py
+                                               → speech queue → speech_output.py
 ```
 
-The YOLO model weights file (`yolo11n.pt`) is downloaded locally and excluded from Git.
+The speech queue is implemented in `announcements.py` as `AnnouncementQueue`; there is no separate `speech_queue.py` file.
 
-## Getting Started
+| File or folder | Purpose |
+|---|---|
+| `camera.py` | Standalone OpenCV camera preview and camera check. |
+| `yolo_camera.py` | Camera loop, application lifecycle, and component wiring. |
+| `object_detection.py` | YOLO inference, confidence filtering, labels, and annotated preview. |
+| `announcements.py` | Object confirmation, priority selection, cooldowns, repeat suppression, and speech queue. |
+| `speech_output.py` | Background `pyttsx3` worker and worker health checks. |
+| `speech_test.py` | Standalone speech output check. |
+| `text_reader.py` | Planned OCR integration point; not integrated into the application. |
+| `main.py` | Empty placeholder. |
+| `tests/` | Hardware-free tests using Python's standard `unittest` framework. |
+| `requirements.txt` | Runtime dependencies for the application and retained OCR module. |
 
-### 1. Clone the repository
+## Prerequisites
+
+- Python 3.12 (the local environment was created for Python 3.12).
+- A webcam for camera runs.
+- YOLO11n model weights in `yolo11n.pt` at the project root, or a path set with `VISION_SCRIBE_MODEL`.
+- An operating-system speech backend supported by `pyttsx3`.
+
+The model weights are local and excluded from Git. Obtain compatible YOLO11n weights from the Ultralytics model distribution or use an existing local copy. Ultralytics may also download weights automatically when given a recognized model name, which requires network access.
+
+## Install
+
+From the project root, create and activate an environment. To use the preserved local Python 3.12 environment:
+
+macOS / Linux:
 
 ```bash
-git clone https://github.com/danyl-dnl/see-through.git
+source venv312/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-Move into the project directory:
+To create a fresh environment instead:
 
 ```bash
-cd see-through
+python3.12 -m venv venv312
+source venv312/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-### 2. Create a virtual environment
-
-```bash
-python -m venv venv
-```
-
-Activate it on macOS or Linux:
-
-```bash
-source venv/bin/activate
-```
-
-On Windows Command Prompt:
-
-```bat
-venv\Scripts\activate.bat
-```
-
-On Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
-.\venv\Scripts\Activate.ps1
+py -3.12 -m venv venv312
+.\venv312\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-### 3. Install dependencies
+The dependency versions are pinned to the versions installed in the existing Python 3.12 environment at cleanup time. `pyttsx3` may need a platform-specific speech backend.
+
+## Run
+
+Set `VISION_SCRIBE_CAMERA_INDEX` if the webcam is not at the default index `1`. The preview commands each run as a separate program and stay open until you press `q` in the camera window.
 
 ```bash
-pip install -r requirements.txt
+export VISION_SCRIBE_CAMERA_INDEX=0
+python camera.py        # standalone camera check
+python yolo_camera.py   # YOLO detection and speech application
+python speech_test.py   # standalone speech check
 ```
 
-The current `requirements.txt` contains:
+For PowerShell, set the camera index with `$env:VISION_SCRIBE_CAMERA_INDEX = "0"`. Set the model path with `VISION_SCRIBE_MODEL` if the weights are stored outside the project directory.
 
-```text
-opencv-python
-ultralytics
-pyttsx3
-```
+## Announcement behavior
 
-### 4. Run the webcam test
+- Detection confidence threshold: `0.60`.
+- A class is confirmed after three consecutive filtered frames; up to two missed frames are tolerated.
+- Preference order: `person`, `car`, `bus`, `motorcycle`, `bicycle`, `dog`, then alphabetical fallback. This is a category preference, not a danger ranking.
+- The usual announcement cooldown is five seconds. A newly confirmed class with higher preference can bypass the cooldown.
+- A class is suppressed from repeating until it has been absent for more than eight seconds.
+- At most one announcement waits in the queue, in addition to any message currently being spoken. Pending announcements expire after five seconds.
+- The speech worker runs in a background daemon thread. Its startup, utterance, and shutdown timeouts are managed by the current implementation.
+
+These are the current project settings; they are prototype values, not safety guarantees.
+
+## Tests
+
+Run the hardware-free test suite:
 
 ```bash
-python camera.py
+python -m unittest discover -s tests -v
 ```
 
-This tests basic webcam capture using OpenCV.
-
-### 5. Run YOLO object detection and speech
-
-```bash
-python yolo_camera.py
-```
-
-The program opens the webcam, detects objects, and displays the detection results.
-
-The pretrained model weights may be downloaded automatically the first time the model is loaded if they are not already available locally.
-
-Press `q` while the camera window is active to exit.
-
-### 6. Test speech separately
-
-```bash
-python speech_test.py
-```
-
-This checks whether the installed text-to-speech library can speak a sample sentence.
-
-## Understanding the Main Technologies
-
-### OpenCV
-
-OpenCV is a Python library used to work with images and videos.
-
-In this project, it helps us:
-- Access the laptop webcam.
-- Capture video frames.
-- Display the camera feed.
-- Show YOLO detection results.
-
-### YOLO
-
-YOLO stands for **You Only Look Once**.
-
-It is a family of object-detection models that can identify objects in images.
-
-For example, it may detect:
-- Person
-- Chair
-- Bottle
-- Laptop
-- Cell phone
-
-YOLO provides object labels and bounding boxes. Its confidence scores are estimates, not guarantees that a detection is correct.
-
-### YOLO11n
-
-We currently use `yolo11n.pt`.
-
-- `yolo11` refers to the model family/version.
-- `n` means the nano-sized variant.
-- `.pt` is the model weights file.
-
-A pretrained model has already learned patterns from training data, so we can use it without training our own model from scratch.
-
-### Text-to-Speech
-
-Text-to-speech (TTS) converts written text into spoken audio.
-
-We currently use `pyttsx3` for our experiments.
-
-Example:
-
-```python
-engine.say("I can see a person")
-engine.runAndWait()
-```
-
-### Threads and Queues
-
-We use a background thread for speech so that the camera-processing loop does not have to wait for every spoken sentence.
-
-A queue acts like a waiting line:
-
-- YOLO produces an announcement.
-- The announcement enters the queue.
-- The speech worker takes the next message.
-- The speech engine speaks it.
-
-This is our current design, but live speech playback still needs reliability improvements.
-
-## Current Development Status
-
-### Completed and tested
-
-- [x] Python virtual environment created.
-- [x] OpenCV installed.
-- [x] Laptop webcam capture working on the development Mac.
-- [x] Ultralytics installed.
-- [x] YOLO11n model downloaded.
-- [x] Live webcam object detection working.
-- [x] Object labels and bounding boxes displayed.
-- [x] `pyttsx3` installed.
-- [x] Standalone speech test working.
-- [x] Background speech queue and worker implemented.
-
-### In progress
-
-- [ ] Make YOLO-to-speech playback consistently reliable.
-- [ ] Test the priority-based announcement implementation.
-- [ ] Reduce repeated announcements.
-- [ ] Prevent long queues of unnecessary speech messages.
-- [ ] Improve announcement timing and wording.
-
-### Planned
-
-- [ ] Separate speech functionality into a reusable module.
-- [ ] Implement and test cross-platform speech on macOS, Windows, and Linux.
-- [ ] Add OCR to recognise printed text.
-- [ ] Combine object detection, OCR, and speech into a complete software prototype.
-- [ ] Test the system under different lighting and camera conditions.
-- [ ] Explore an external camera such as ESP32-CAM.
-- [ ] Develop a wearable camera prototype.
-- [ ] Explore edge-AI hardware and additional assistive features.
-
-## Current Announcement Design
-
-We have chosen a **priority announcement style**.
-
-Instead of announcing every detected object, Vision-Scribe should select one object category based on a priority list.
-
-The initial proposed priority order is:
-
-1. Person
-2. Car
-3. Bus
-4. Motorcycle
-5. Bicycle
-6. Dog
-7. Other detected objects if none of the listed categories are present
-
-The latest proposed implementation includes an 8-second last-seen grace period and a 5-second announcement cooldown.
-
-**Note:** This priority-based version is still awaiting testing. Category priority does not indicate actual danger, distance, or movement.
-
-## Project Roadmap
-
-### Phase 1 — Software Prototype
-
-- Laptop webcam integration.
-- YOLO object detection.
-- Useful and reliable audio announcements.
-- OCR for printed text.
-- Testing and performance improvements.
-
-### Phase 2 — External Camera
-
-- Explore ESP32-CAM with OV2640.
-- Send camera frames to the laptop over local Wi-Fi.
-- Test image quality and transmission delay.
-
-### Phase 3 — Wearable Prototype
-
-- Mount the camera on glasses.
-- Secure wiring and power.
-- Test camera angle, comfort, and reliability.
-
-### Phase 4 — Edge AI
-
-- Explore suitable edge-AI hardware.
-- Measure memory, speed, power consumption, and accuracy.
-- Decide which tasks should run on the wearable and which should run on a nearby computer.
-
-### Phase 5 — Advanced Assistance
-
-- Explore distance sensors.
-- Investigate directional alerts and haptic feedback.
-- Add more advanced scene understanding after careful testing.
-
-## Important Safety Note
-
-Vision-Scribe is an experimental assistive information system.
-
-Object detection alone cannot reliably determine whether a path is safe, how far away an object is, or whether an object is approaching.
-
-It is not a validated navigation or collision-avoidance device and must not replace a white cane, guide dog, or other established mobility aid.
-
-## Team Development Guidelines
-
-- Keep code simple and beginner-friendly.
-- Explain unfamiliar concepts before using them.
-- Make one change at a time.
-- Test every feature before marking it complete.
-- Keep `requirements.txt` updated.
-- Do not commit virtual environments or model-weight files.
-- Never commit API keys, passwords, or other secrets.
-- Test on Windows and Linux before claiming cross-platform support.
-
-## Repository
-
-GitHub: https://github.com/danyl-dnl/see-through
-
-**Current focus:** Make YOLO-to-speech announcements useful, selective, and reliable before moving on to OCR or cross-platform speech refactoring.
+Passing tests do not verify camera access, downloaded model weights, live object detection, or the operating-system speech backend.
+
+## Future work
+
+- Integrate and verify OCR through `text_reader.py`.
+- Manually verify bottle announcement behavior and run an end-to-end camera and speech check.
+- Evaluate performance and camera conditions on the development machine.
+- Consider external camera integration and wearable hardware only after the laptop prototype is validated.
+- Record platform-specific setup and compatibility results.
